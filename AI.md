@@ -3,16 +3,71 @@
 I used **Claude Code** (Claude Opus, agentic mode in the terminal) as a pair programmer for
 the whole task. My workflow:
 
-1. **Plan first, code second.** I pasted the assessment brief and asked for a plan in _plan mode_
+1. **Research first.** Before any planning or code, I used AI as a research assistant to compare
+   the main ways to build authentication and their trade-offs (see the next section).
+2. **Plan second, code third.** I pasted the assessment brief and asked for a plan in _plan mode_
    (no code allowed). I then made the key decisions myself instead of accepting defaults:
    React over Vue, **httpOnly-cookie JWTs** over bearer tokens in `localStorage`, Docker Compose
    for MongoDB, and a hard rule that **nothing gets pushed until the whole verification checklist
    passes**.
-2. **Generate in vertical slices, verify each slice before moving on:** API (typecheck, then unit
+3. **Generate in vertical slices, verify each slice before moving on:** API (typecheck, then unit
    tests, then e2e tests, then a real boot against Mongo), then web (tests, lint, build), then
    Docker, then a real browser run.
-3. **Own the output.** Every generated file was reviewed, and several things were corrected (see
+4. **Own the output.** Every generated file was reviewed, and several things were corrected (see
    below).
+
+## Research phase: choosing the auth approach
+
+I asked the AI to lay out the realistic options for each decision, with their pros, cons and
+attack surface, and checked its claims against the OWASP Cheat Sheets (Authentication, Session
+Management, Password Storage, JWT) and the OAuth 2.0 Security Best Current Practice (RFC 9700).
+The AI produced the comparisons; I made the calls.
+
+**1. Session model**
+
+| Option                                                    | Pros                                                                                          | Cons                                                  | Decision                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| Server-side sessions (session ID cookie + session store)  | Easy revocation, tiny cookie                                                                  | Needs a shared store (Redis) to scale, a stateful API | Rejected: extra infrastructure for this scope                               |
+| JWT bearer token in `localStorage`                        | Simple, popular in tutorials                                                                  | Any XSS can steal the token; no real logout           | **Rejected:** the most common insecure pattern                              |
+| JWT access token in memory + refresh token in a cookie    | XSS can't persist the token                                                                   | More moving parts; a reload needs a refresh call      | Considered                                                                  |
+| **JWT access + refresh tokens, both in httpOnly cookies** | JS can never read the tokens; stateless access checks; revocation via the stored refresh hash | Needs CSRF protection                                 | **Chosen**, with `SameSite=Strict`, JSON-only endpoints and restricted CORS |
+
+**2. Build vs. buy**
+
+| Option                                                  | Notes                                                                                          | Decision                                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Managed identity (Auth0, Clerk, Firebase Auth, Cognito) | Usually the right answer in production: MFA, password reset and breach detection come for free | Rejected only because the task explicitly asks for NestJS endpoints and MongoDB storage |
+| OAuth 2.0 / OIDC social login                           | Great UX; no passwords to store                                                                | Out of scope (email/password required); noted as a next step                            |
+| **Own email + password module (Passport JWT strategy)** | Full control; shows the security fundamentals                                                  | **Chosen**, as the brief requires                                                       |
+
+**3. Password hashing**
+
+| Option          | Notes                                                                | Decision                                                          |
+| --------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| bcrypt          | Battle-tested, but truncates input at 72 bytes and isn't memory-hard | Acceptable fallback                                               |
+| scrypt / PBKDF2 | Built into Node; PBKDF2 is weak against GPUs                         | Not chosen                                                        |
+| **argon2id**    | OWASP's first recommendation; memory-hard, resistant to GPU attacks  | **Chosen**, with a 128-character input cap to prevent hashing DoS |
+
+**4. Refresh token strategy.** The research covered long-lived tokens with no rotation (simple, but
+a stolen token works until it expires), rotation only, and **rotation with reuse detection**
+(RFC 9700). I chose the last: if an old refresh token is replayed, the session is revoked. It
+also showed that refresh tokens don't need a slow password hash (SHA-256 is enough for long,
+random values).
+
+**5. Other points the research raised that went into the plan:**
+
+- Sign-in must not reveal whether an email exists: a generic message plus a dummy hash
+  verification to keep response timing similar.
+- Rate-limit the auth endpoints against brute force.
+- Validate on both client and server, with the server as the source of truth.
+- Normalize emails (trim + lowercase) so `Jane@x.com` and `jane@x.com` can't become two accounts.
+- Serve the SPA and API from the same origin through a reverse proxy, so cookies stay first-party.
+
+**How I used AI in research, and where I didn't trust it blindly.** The AI was good at producing
+structured comparisons quickly. But I cross-checked security claims against OWASP and the RFC
+rather than taking them as given, and I treated "industry standard" answers as defaults to
+question, not conclusions. For example, the AI's first plan used `SameSite=Lax`, and I moved to
+`Strict` (see the decisions section below).
 
 ## What was AI-assisted
 
