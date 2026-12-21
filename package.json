@@ -1,0 +1,26 @@
+{
+  "name": "easygenerator-auth-assessment",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-stack authentication module: NestJS + MongoDB API and React + TypeScript web client",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "test:e2e": "npm run test:e2e -w apps/api",
+    "build": "npm run build --workspaces",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,json,css,md}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
