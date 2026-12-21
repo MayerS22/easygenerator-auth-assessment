@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { STATUS_CODES } from 'node:http';
 import type { ErrorResponseDto } from '../dto/error-response.dto';
 
 interface ResolvedError {
@@ -62,14 +63,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const res = exception.getResponse();
-      const fallbackError = HttpStatus[status]?.toString() ?? 'Error';
+      const reason = STATUS_CODES[status] ?? 'Error';
       if (typeof res === 'string') {
-        return { status, error: exception.name, message: res };
+        return { status, error: reason, message: res };
       }
       const { message, error } = res as { message?: string | string[]; error?: string };
       return {
         status,
-        error: error ?? fallbackError,
+        error: error ?? reason,
         message: message ?? exception.message,
       };
     }

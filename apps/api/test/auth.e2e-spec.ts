@@ -219,7 +219,11 @@ describe('Auth (e2e)', () => {
   describe('GET /api/users/me (protected)', () => {
     it('returns 401 without a token', async () => {
       const res = await request(server).get('/api/users/me').expect(401);
-      expect(res.body).toMatchObject({ statusCode: 401, path: '/api/users/me' });
+      expect(res.body).toMatchObject({
+        statusCode: 401,
+        error: 'Unauthorized',
+        path: '/api/users/me',
+      });
     });
 
     it('returns 401 for a tampered or forged token', async () => {
